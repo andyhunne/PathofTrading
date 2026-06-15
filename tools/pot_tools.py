@@ -13,6 +13,7 @@ import time
 import base64
 import shutil
 import subprocess
+from datetime import datetime
 
 CONFIG_DIR = os.path.expanduser("~/.config/pathoftrading-v1.0")
 os.makedirs(CONFIG_DIR, exist_ok=True)
@@ -197,6 +198,120 @@ def chat(b64):
     subprocess.run(["ydotool", "key", "28:1", "28:0"], env=env)   # Enter = send
 
 
+# ---------------- mapping / session tracker (Client.txt) ----------------
+
+_TS_RE = re.compile(r'^(\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2})')
+_AREA_RE = re.compile(r'Generating level (\d+) area "([^"]+)"')
+_LEVEL_RE = re.compile(r': (\S+) \([^)]+\) is now level (\d+)')
+_SLAIN_RE = re.compile(r': (\S+) has been slain\.')
+_SESSION_MARKER = "***** LOG FILE OPENING *****"
+
+
+def _parse_ts(line):
+    m = _TS_RE.match(line)
+    if not m:
+        return None
+    try:
+        return datetime.strptime(m.group(1), "%Y/%m/%d %H:%M:%S")
+    except Exception:
+        return None
+
+
+def _pretty_area(aid):
+    s = aid[3:] if aid.startswith("Map") else aid
+    s = s.replace("_", " ")
+    s = re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', s)   # camelCase -> spaced
+    s = re.sub(r'(?<=[A-Za-z])(?=\d)', ' ', s)   # space before trailing digits
+    return s.strip() or aid
+
+
+def map_stats():
+    """Parse the current play session from Client.txt and print JSON stats."""
+    p = find_client_txt()
+    if not p:
+        print(json.dumps({"ok": False}))
+        return
+    # Grab the session segment: from the last LOG FILE OPENING marker to EOF.
+    size = os.path.getsize(p)
+    marker = _SESSION_MARKER.encode()
+    seg = ""
+    with open(p, "rb") as f:
+        chunk = 2_000_000
+        pos = size
+        buf = b""
+        while pos > 0 and (size - pos) <= 60_000_000:
+            step = min(chunk, pos)
+            pos -= step
+            f.seek(pos)
+            buf = f.read(step) + buf
+            if buf.rfind(marker) != -1:
+                break
+        idx = buf.rfind(marker)
+        if idx != -1:
+            line_start = buf.rfind(b"\n", 0, idx) + 1   # keep the timestamp prefix
+            seg = buf[line_start:].decode("utf-8", "replace")
+        else:
+            seg = buf.decode("utf-8", "replace")
+
+    now = datetime.now()
+    session_start = None
+    char = level = None
+    areas = []            # (datetime, area_id, area_level)
+    slain = []            # character names
+    for line in seg.splitlines():
+        if _SESSION_MARKER in line:
+            ts = _parse_ts(line)
+            if ts:
+                session_start = ts
+            continue
+        m = _AREA_RE.search(line)
+        if m:
+            ts = _parse_ts(line)
+            if ts:
+                areas.append((ts, m.group(2), int(m.group(1))))
+            continue
+        m = _LEVEL_RE.search(line)
+        if m:
+            char, level = m.group(1), int(m.group(2))
+            continue
+        m = _SLAIN_RE.search(line)
+        if m:
+            slain.append(m.group(1))
+
+    deaths = sum(1 for n in slain if n == char) if char else len(slain)
+    n = len(areas)
+    durs = []
+    for i in range(n):
+        end = areas[i + 1][0] if i + 1 < n else now
+        durs.append(max(0, int((end - areas[i][0]).total_seconds() // 60)))
+    recent = []
+    for i in range(max(0, n - 8), n):
+        aid = areas[i][1]
+        recent.append({"area": _pretty_area(aid), "lvl": areas[i][2],
+                       "min": durs[i], "map": aid.startswith("Map")})
+    recent.reverse()
+
+    session_min = int((now - session_start).total_seconds() // 60) if session_start else None
+    maps_run = sum(1 for (_, aid, _) in areas if aid.startswith("Map"))
+    mph = round(maps_run / (session_min / 60.0), 1) if session_min and session_min > 0 else 0
+    cur = areas[-1] if areas else None
+
+    print(json.dumps({
+        "ok": True,
+        "session_min": session_min,
+        "char": char,
+        "level": level,
+        "current_area": _pretty_area(cur[1]) if cur else None,
+        "current_area_lvl": cur[2] if cur else None,
+        "current_area_min": durs[-1] if durs else None,
+        "maps_run": maps_run,
+        "areas_total": n,
+        "maps_per_hour": mph,
+        "deaths": deaths,
+        "recent": recent,
+    }))
+
+
 def main():
     if len(sys.argv) < 2:
         return
@@ -214,6 +329,8 @@ def main():
         set_follow_game(arg)
     elif cmd == "chat":
         chat(arg)
+    elif cmd == "map-stats":
+        map_stats()
     elif cmd == "notes-path":
         print(NOTES_PATH)
 

@@ -47,6 +47,7 @@ PanelWindow {
         Region { item: mapW.open ? mapW : null }
         Region { item: dumpW.open ? dumpW : null }
         Region { item: chatW.open ? chatW : null }
+        Region { item: trackerW.open ? trackerW : null }
     }
 
     // --- Follow-PoE2 toggle: when on, the overlay only shows while the game is
@@ -102,7 +103,8 @@ PanelWindow {
         { id: "cheatsheets", label: "Cheat Sheets", ready: true  },
         { id: "mapmods",     label: "Map Mods",     ready: true  },
         { id: "dump",        label: "Dump Sort",    ready: true  },
-        { id: "chat",        label: "Chat",         ready: true  }
+        { id: "chat",        label: "Chat",         ready: true  },
+        { id: "tracker",     label: "Tracker",      ready: true  }
     ]
 
     // ---------------- layout persistence ----------------
@@ -131,6 +133,7 @@ PanelWindow {
         if (id === "mapmods") return mapW;
         if (id === "dump") return dumpW;
         if (id === "chat") return chatW;
+        if (id === "tracker") return trackerW;
         return null;
     }
     function toggleModule(id) {
@@ -147,7 +150,8 @@ PanelWindow {
                 cheatsheets: wstate(cheatW),
                 mapmods: wstate(mapW),
                 dump: wstate(dumpW),
-                chat: wstate(chatW)
+                chat: wstate(chatW),
+                tracker: wstate(trackerW)
             }
         };
         layoutSaveDebounce.payload = JSON.stringify(L);
@@ -167,6 +171,7 @@ PanelWindow {
                     win.applyW(mapW, ws.mapmods);
                     win.applyW(dumpW, ws.dump);
                     win.applyW(chatW, ws.chat);
+                    win.applyW(trackerW, ws.tracker);
                 } catch (e) { /* no layout yet — keep defaults */ }
             }
         }
@@ -409,5 +414,18 @@ PanelWindow {
         onLayoutChanged: win.saveLayout()
         onRequestClose: { open = false; win.saveLayout(); }
         ChatPanel { id: chatRef; anchors.fill: parent; dataPath: win.cfgDir + "/data/chat_commands.json"; helper: win.helper }
+    }
+
+    FloatingWidget {
+        id: trackerW
+        title: "Tracker"
+        width: 440
+        height: 470
+        x: 1140
+        y: 580
+        open: false
+        onLayoutChanged: win.saveLayout()
+        onRequestClose: { open = false; win.saveLayout(); }
+        MapTracker { anchors.fill: parent; helper: win.helper }
     }
 }
