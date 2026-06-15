@@ -1,0 +1,47 @@
+{
+  "title": "Map / Waystone Mods",
+  "groups": [
+    {
+      "label": "Good — roll toward these",
+      "tone": "good",
+      "items": [
+        "Increased Pack Size",
+        "Increased Magic / Rare monsters",
+        "Additional packs (Breach / Strongbox / league content)",
+        "Increased item Rarity and Quantity",
+        "Increased Experience gain"
+      ]
+    },
+    {
+      "label": "Dangerous — can brick a run for some builds",
+      "tone": "bad",
+      "items": [
+        "Monsters reflect a portion of Physical / Elemental damage",
+        "Less Recovery Rate of Life / Energy Shield",
+        "Players are cursed (e.g. reduced max resistances)",
+        "Monsters gain increased Critical chance / multiplier",
+        "Players have reduced flask / charm effect",
+        "Monsters take reduced extra damage from crits / penetration"
+      ]
+    },
+    {
+      "label": "Annoying — situational, usually survivable",
+      "tone": "warn",
+      "items": [
+        "Ground effects: burning / chilled / shocked ground",
+        "Reduced effect of your Auras / Curses",
+        "Monsters move / attack / cast faster",
+        "Reduced Recovery of flasks / temporary buffs"
+      ]
+    },
+    {
+      "label": "Customise",
+      "tone": "info",
+      "items": [
+        "These are starter archetypes — exact rolls shift each patch.",
+        "Edit ~/.config/pathoftrading-v1.0/data/map_mods.json for YOUR build,",
+        "then hit Reload."
+      ]
+    }
+  ]
+}

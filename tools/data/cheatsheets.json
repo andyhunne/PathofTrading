@@ -1,0 +1,44 @@
+{
+  "title": "Cheat Sheets",
+  "groups": [
+    {
+      "label": "Trade etiquette",
+      "tone": "info",
+      "items": [
+        "Be quick — buyers and sellers both value speed.",
+        "Say 'ty' on completion; cancel politely if you change your mind.",
+        "Don't lowball AFK / bulk sellers; price-check first.",
+        "Use @last ty / kick after a trade (see Chat tab once built)."
+      ]
+    },
+    {
+      "label": "Chat commands (stable)",
+      "tone": "good",
+      "items": [
+        "/hideout  — go to your hideout",
+        "/kick <name>  — remove someone from your party/HO",
+        "/invite <name>  — invite to party",
+        "/whois <name>  — check a player's level/league",
+        "/afk <msg>  — set auto-reply"
+      ]
+    },
+    {
+      "label": "This tool",
+      "tone": "warn",
+      "items": [
+        "Ctrl+Alt+D  — price check the hovered item",
+        "Ctrl+Alt+N  — toggle this tools overlay",
+        "Esc  — close the overlay (vim: first Esc exits insert)"
+      ]
+    },
+    {
+      "label": "Make it yours",
+      "tone": "info",
+      "items": [
+        "Edit ~/.config/pathoftrading-v1.0/data/cheatsheets.json",
+        "Add groups with: label, tone (good|bad|warn|info), items[].",
+        "Hit Reload to see changes without restarting."
+      ]
+    }
+  ]
+}

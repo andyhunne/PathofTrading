@@ -1,0 +1,53 @@
+{
+  "title": "Dump Sorting",
+  "groups": [
+    {
+      "label": "Currency-likes",
+      "tone": "good",
+      "items": [
+        "Currency orbs (Exalt, Divine, Chaos, Alch, etc.)",
+        "Shards & Splinters",
+        "Catalysts / Distilled / Omens",
+        "Artifacts (Expedition)"
+      ]
+    },
+    {
+      "label": "Maps & Fragments",
+      "tone": "info",
+      "items": [
+        "Waystones — sort by tier",
+        "Map Fragments / Tablets",
+        "Breachstones / boss keys",
+        "Atlas / sextant-style modifiers"
+      ]
+    },
+    {
+      "label": "Gear by slot",
+      "tone": "warn",
+      "items": [
+        "Weapons (1H / 2H / caster)",
+        "Body / Helmet / Gloves / Boots",
+        "Belt / Amulet / Rings",
+        "Off-hand: Shield / Focus / Quiver"
+      ]
+    },
+    {
+      "label": "Gems, Jewels & Crafting",
+      "tone": "bad",
+      "items": [
+        "Skill Gems / Support Gems / Uncut Gems",
+        "Jewels",
+        "Essences / Runes / Soul Cores",
+        "Crafting bases worth keeping (high iLvl)"
+      ]
+    },
+    {
+      "label": "Customise",
+      "tone": "info",
+      "items": [
+        "Edit ~/.config/pathoftrading-v1.0/data/dump_sorting.json to match",
+        "your own stash tab layout, then Reload."
+      ]
+    }
+  ]
+}
