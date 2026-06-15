@@ -12,7 +12,6 @@ import QtQuick.Controls
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Io
-import Quickshell.Hyprland
 
 PanelWindow {
     id: win
@@ -24,38 +23,49 @@ PanelWindow {
     // Non-modal: only the toolbar + open widgets capture input; everything else
     // falls through to the game. Keyboard is grabbed only when you click in.
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+    // Hide/show the whole layer surface as one unit (remaps cleanly) rather than
+    // gating each item + emptying the mask (which left the surface mapped-but-
+    // blank and failed to repaint on return).
+    visible: win.overlayShown
     mask: Region {
-        Region { item: win.overlayShown ? toolbar : null }
-        Region { item: (win.overlayShown && notepadW.open) ? notepadW : null }
+        Region { item: toolbar }
+        Region { item: notepadW.open ? notepadW : null }
+        Region { item: cheatW.open ? cheatW : null }
+        Region { item: mapW.open ? mapW : null }
+        Region { item: dumpW.open ? dumpW : null }
     }
 
     // --- Follow-PoE2 toggle: when on, the overlay only shows while the game is
     // the focused window (and stays up while you're interacting with it). ---
     property bool followGame: false
-    property bool gameFocused: false
-    property bool activeEmpty: true
-    // Show unless follow is on AND a *different* real app holds focus. Empty
-    // (our own layer surface / nothing) keeps us visible while interacting.
-    readonly property bool overlayShown: !followGame || gameFocused || activeEmpty
+    // Set by the focus probe (keys off the focused workspace's last window).
+    // The whole layer surface's visibility is bound to this.
+    property bool overlayShown: true
+    onFollowGameChanged: if (!followGame) overlayShown = true;
 
-    function recomputeFocus() {
-        var tl = Hyprland.activeToplevel;
-        var ttl = tl ? (tl.title || "") : "";
-        var cls = (tl && tl.lastIpcObject) ? (tl.lastIpcObject["class"] || "") : "";
-        win.gameFocused = (ttl === "Path of Exile 2") || (cls === "steam_app_2694490");
-        win.activeEmpty = (ttl === "" && cls === "");
+    // Quickshell.Hyprland's activeToplevel doesn't refresh on a bare workspace
+    // switch, so poll `hyprctl activewindow` directly. Show only while the GAME
+    // is the focused window, on whatever workspace it's on.
+    Process {
+        id: focusProbe
+        command: ["hyprctl", "activewindow", "-j"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var cls = "", ttl = "";
+                try { var o = JSON.parse(this.text); cls = o.class || ""; ttl = o.title || ""; }
+                catch (e) { /* no focused window */ }
+                var isGame = (cls === "steam_app_2694490") || (ttl === "Path of Exile 2");
+                win.overlayShown = (!win.followGame) || isGame;
+            }
+        }
     }
-    // The deep activeToplevel.lastIpcObject binding doesn't re-fire on a bare
-    // workspace switch, so recompute imperatively on the focus signals...
-    Connections {
-        target: Hyprland
-        function onActiveToplevelChanged() { win.recomputeFocus(); }
-        function onFocusedWorkspaceChanged() { win.recomputeFocus(); }
-        function onFocusedMonitorChanged() { win.recomputeFocus(); }
+    Timer {
+        interval: 350
+        running: win.followGame
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: { focusProbe.running = false; focusProbe.running = true; }
     }
-    // ...plus a cheap safety-net poll while following, so it always re-shows
-    // within ~0.4s of returning to the game even if a signal is missed.
-    Timer { interval: 400; running: win.followGame; repeat: true; onTriggered: win.recomputeFocus() }
 
     // Catppuccin Mocha
     readonly property color base: "#1e1e2e"
@@ -72,13 +82,12 @@ PanelWindow {
     readonly property string cfgDir: Quickshell.env("HOME") + "/.config/pathoftrading-v1.0"
     readonly property string helper: Quickshell.env("HOME") + "/code/PathofTrading/tools/pot_tools.py"
 
-    // Module buttons shown on the menu bar. Only "notepad" is wired this pass;
-    // the rest convert to widgets next.
+    // Module buttons shown on the menu bar.
     readonly property var modules: [
         { id: "notepad",     label: "Notepad",      ready: true  },
-        { id: "cheatsheets", label: "Cheat Sheets", ready: false },
-        { id: "mapmods",     label: "Map Mods",     ready: false },
-        { id: "dump",        label: "Dump Sort",    ready: false },
+        { id: "cheatsheets", label: "Cheat Sheets", ready: true  },
+        { id: "mapmods",     label: "Map Mods",     ready: true  },
+        { id: "dump",        label: "Dump Sort",    ready: true  },
         { id: "chat",        label: "Chat",         ready: false }
     ]
 
@@ -95,11 +104,34 @@ PanelWindow {
             layoutSaver.running = true;
         }
     }
+    function wstate(w) { return { x: Math.round(w.x), y: Math.round(w.y), open: w.open }; }
+    function applyW(w, s) {
+        if (!s) return;
+        if (s.x !== undefined) w.x = s.x;
+        if (s.y !== undefined) w.y = s.y;
+        w.open = !!s.open;
+    }
+    function widgetFor(id) {
+        if (id === "notepad") return notepadW;
+        if (id === "cheatsheets") return cheatW;
+        if (id === "mapmods") return mapW;
+        if (id === "dump") return dumpW;
+        return null;
+    }
+    function toggleModule(id) {
+        var w = widgetFor(id);
+        if (!w) return;
+        w.open = !w.open;
+        saveLayout();
+    }
     function saveLayout() {
         var L = {
             toolbar: { x: Math.round(toolbar.x), y: Math.round(toolbar.y) },
             widgets: {
-                notepad: { x: Math.round(notepadW.x), y: Math.round(notepadW.y), open: notepadW.open }
+                notepad: wstate(notepadW),
+                cheatsheets: wstate(cheatW),
+                mapmods: wstate(mapW),
+                dump: wstate(dumpW)
             }
         };
         layoutSaveDebounce.payload = JSON.stringify(L);
@@ -113,14 +145,21 @@ PanelWindow {
                 try {
                     var L = JSON.parse(this.text);
                     if (L.toolbar) { toolbar.x = L.toolbar.x; toolbar.y = L.toolbar.y; }
-                    var nw = L.widgets && L.widgets.notepad;
-                    if (nw) { notepadW.x = nw.x; notepadW.y = nw.y; notepadW.open = !!nw.open; }
+                    var ws = L.widgets || {};
+                    win.applyW(notepadW, ws.notepad);
+                    win.applyW(cheatW, ws.cheatsheets);
+                    win.applyW(mapW, ws.mapmods);
+                    win.applyW(dumpW, ws.dump);
                 } catch (e) { /* no layout yet — keep defaults */ }
             }
         }
     }
-    // Seed reference data (used once those modules become widgets)
-    Process { id: seeder; command: ["python3", win.helper, "seed-data"] }
+    // Seed reference data, then refresh the panels once it lands.
+    Process {
+        id: seeder
+        command: ["python3", win.helper, "seed-data"]
+        onExited: { cheatRef.reload(); mapRef.reload(); dumpRef.reload(); }
+    }
 
     // Follow-PoE2 setting persistence
     Process { id: followSaver }
@@ -146,7 +185,6 @@ PanelWindow {
         seeder.running = true;
         layoutReader.running = true;
         settingsReader.running = true;
-        recomputeFocus();
     }
 
     // ======================= MENU BAR =======================
@@ -160,7 +198,6 @@ PanelWindow {
         color: win.base
         border.color: win.surface2
         border.width: 1
-        visible: win.overlayShown
 
         // drag handle (beneath the buttons)
         MouseArea {
@@ -197,7 +234,10 @@ PanelWindow {
                     Layout.preferredHeight: 28
                     Layout.preferredWidth: bLbl.implicitWidth + 20
                     radius: 8
-                    property bool active: modelData.id === "notepad" && notepadW.open
+                    property bool active: {
+                        var w = win.widgetFor(modelData.id);
+                        return w ? w.open : false;
+                    }
                     color: modBtn.active ? win.surface2 : (bHover.hovered && modelData.ready ? win.surface1 : "transparent")
                     opacity: modelData.ready ? 1.0 : 0.45
 
@@ -225,11 +265,8 @@ PanelWindow {
                         anchors.fill: parent
                         enabled: modelData.ready
                         onClicked: {
-                            if (modelData.id === "notepad") {
-                                notepadW.open = !notepadW.open;
-                                win.saveLayout();
-                                if (notepadW.open) notepadEditor.focusEditor();
-                            }
+                            win.toggleModule(modelData.id);
+                            if (modelData.id === "notepad" && notepadW.open) notepadEditor.focusEditor();
                         }
                     }
                 }
@@ -293,7 +330,6 @@ PanelWindow {
         x: 60
         y: 110
         open: false
-        gate: win.overlayShown
         onLayoutChanged: win.saveLayout()
         onRequestClose: { open = false; win.saveLayout(); }
 
@@ -303,5 +339,44 @@ PanelWindow {
             helper: win.helper
             cfgDir: win.cfgDir
         }
+    }
+
+    FloatingWidget {
+        id: cheatW
+        title: "Cheat Sheets"
+        width: 460
+        height: 480
+        x: 600
+        y: 110
+        open: false
+        onLayoutChanged: win.saveLayout()
+        onRequestClose: { open = false; win.saveLayout(); }
+        RefPanel { id: cheatRef; anchors.fill: parent; dataPath: win.cfgDir + "/data/cheatsheets.json" }
+    }
+
+    FloatingWidget {
+        id: mapW
+        title: "Map Mods"
+        width: 460
+        height: 480
+        x: 60
+        y: 560
+        open: false
+        onLayoutChanged: win.saveLayout()
+        onRequestClose: { open = false; win.saveLayout(); }
+        RefPanel { id: mapRef; anchors.fill: parent; dataPath: win.cfgDir + "/data/map_mods.json" }
+    }
+
+    FloatingWidget {
+        id: dumpW
+        title: "Dump Sort"
+        width: 460
+        height: 480
+        x: 600
+        y: 560
+        open: false
+        onLayoutChanged: win.saveLayout()
+        onRequestClose: { open = false; win.saveLayout(); }
+        RefPanel { id: dumpRef; anchors.fill: parent; dataPath: win.cfgDir + "/data/dump_sorting.json" }
     }
 }
