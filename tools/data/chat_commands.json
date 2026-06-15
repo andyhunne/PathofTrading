@@ -1,0 +1,15 @@
+{
+  "title": "Chat Commands",
+  "commands": [
+    { "label": "Hideout",        "text": "/hideout" },
+    { "label": "Exit to login",  "text": "/exit" },
+    { "label": "Reply: ty",      "text": "@last ty" },
+    { "label": "Reply: 1 min",   "text": "@last 1 min" },
+    { "label": "Reply: sold",    "text": "@last sorry, already sold" },
+    { "label": "Invite last",    "text": "/invite @last" },
+    { "label": "Trade last",     "text": "/tradewith @last" },
+    { "label": "Visit their HO", "text": "/hideout @last" },
+    { "label": "Kick last",      "text": "/kick @last" },
+    { "label": "Who is last",    "text": "/whois @last" }
+  ]
+}

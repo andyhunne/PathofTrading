@@ -46,6 +46,7 @@ PanelWindow {
         Region { item: cheatW.open ? cheatW : null }
         Region { item: mapW.open ? mapW : null }
         Region { item: dumpW.open ? dumpW : null }
+        Region { item: chatW.open ? chatW : null }
     }
 
     // --- Follow-PoE2 toggle: when on, the overlay only shows while the game is
@@ -101,7 +102,7 @@ PanelWindow {
         { id: "cheatsheets", label: "Cheat Sheets", ready: true  },
         { id: "mapmods",     label: "Map Mods",     ready: true  },
         { id: "dump",        label: "Dump Sort",    ready: true  },
-        { id: "chat",        label: "Chat",         ready: false }
+        { id: "chat",        label: "Chat",         ready: true  }
     ]
 
     // ---------------- layout persistence ----------------
@@ -129,6 +130,7 @@ PanelWindow {
         if (id === "cheatsheets") return cheatW;
         if (id === "mapmods") return mapW;
         if (id === "dump") return dumpW;
+        if (id === "chat") return chatW;
         return null;
     }
     function toggleModule(id) {
@@ -144,7 +146,8 @@ PanelWindow {
                 notepad: wstate(notepadW),
                 cheatsheets: wstate(cheatW),
                 mapmods: wstate(mapW),
-                dump: wstate(dumpW)
+                dump: wstate(dumpW),
+                chat: wstate(chatW)
             }
         };
         layoutSaveDebounce.payload = JSON.stringify(L);
@@ -163,6 +166,7 @@ PanelWindow {
                     win.applyW(cheatW, ws.cheatsheets);
                     win.applyW(mapW, ws.mapmods);
                     win.applyW(dumpW, ws.dump);
+                    win.applyW(chatW, ws.chat);
                 } catch (e) { /* no layout yet — keep defaults */ }
             }
         }
@@ -171,7 +175,7 @@ PanelWindow {
     Process {
         id: seeder
         command: ["python3", win.helper, "seed-data"]
-        onExited: { cheatRef.reload(); mapRef.reload(); dumpRef.reload(); }
+        onExited: { cheatRef.reload(); mapRef.reload(); dumpRef.reload(); chatRef.reload(); }
     }
 
     // Follow-PoE2 setting persistence
@@ -392,5 +396,18 @@ PanelWindow {
         onLayoutChanged: win.saveLayout()
         onRequestClose: { open = false; win.saveLayout(); }
         RefPanel { id: dumpRef; anchors.fill: parent; dataPath: win.cfgDir + "/data/dump_sorting.json" }
+    }
+
+    FloatingWidget {
+        id: chatW
+        title: "Chat Commands"
+        width: 420
+        height: 440
+        x: 1140
+        y: 110
+        open: false
+        onLayoutChanged: win.saveLayout()
+        onRequestClose: { open = false; win.saveLayout(); }
+        ChatPanel { id: chatRef; anchors.fill: parent; dataPath: win.cfgDir + "/data/chat_commands.json"; helper: win.helper }
     }
 }

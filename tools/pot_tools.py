@@ -7,9 +7,12 @@
 
 import sys
 import os
+import re
 import json
+import time
 import base64
 import shutil
+import subprocess
 
 CONFIG_DIR = os.path.expanduser("~/.config/pathoftrading-v1.0")
 os.makedirs(CONFIG_DIR, exist_ok=True)
@@ -97,6 +100,103 @@ def seed_data():
             shutil.copyfile(os.path.join(DATA_DIR_REPO, fn), dst)
 
 
+# ---------------- chat commands (EE2 parity) ----------------
+
+CLIENT_TXT_CANDIDATES = [
+    "~/.local/share/Steam/steamapps/common/Path of Exile 2/logs/Client.txt",
+    "~/.steam/steam/steamapps/common/Path of Exile 2/logs/Client.txt",
+    "~/Games/Steam/steamapps/common/Path of Exile 2/logs/Client.txt",
+]
+
+
+def find_client_txt():
+    """Locate PoE2 Client.txt; cache the path in settings once found."""
+    s = load_settings()
+    p = s.get("client_txt")
+    if p and os.path.exists(p):
+        return p
+    import glob
+    cands = [os.path.expanduser(c) for c in CLIENT_TXT_CANDIDATES]
+    for root in ("~/.local/share/Steam", "~/.steam/steam", "~/Games/Steam"):
+        cands += glob.glob(os.path.expanduser(root + "/steamapps/common/Path of Exile 2/logs/Client.txt"))
+    for c in cands:
+        if os.path.exists(c):
+            s["client_txt"] = c
+            try:
+                tmp = SETTINGS_PATH + ".tmp"
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump(s, f)
+                os.replace(tmp, SETTINGS_PATH)
+            except Exception:
+                pass
+            return c
+    return None
+
+
+_WHISPER_RE = re.compile(r'@(?:From|To) (?:<[^>]+> )?([^\s:]+):')
+
+
+def get_last_whisperer():
+    """Character name from the most recent whisper (received or sent). Scans
+    backward from EOF in chunks, so it works even on a multi-MB Client.txt."""
+    p = find_client_txt()
+    if not p:
+        return None
+    try:
+        size = os.path.getsize(p)
+        with open(p, "rb") as f:
+            chunk = 1_000_000
+            pos = size
+            buf = b""
+            while pos > 0 and (size - pos) <= 20_000_000:
+                step = min(chunk, pos)
+                pos -= step
+                f.seek(pos)
+                buf = f.read(step) + buf
+                matches = list(_WHISPER_RE.finditer(buf.decode("utf-8", "replace")))
+                if matches:
+                    return matches[-1].group(1)
+    except Exception:
+        return None
+    return None
+
+
+def apply_last(text):
+    """EE2 rules: leading @last -> whisper ('@Name ...'); trailing/other @last
+    -> bare character name. Returns None if @last is needed but no whisperer."""
+    if "@last" not in text:
+        return text
+    name = get_last_whisperer()
+    if not name:
+        return None
+    if text.startswith("@last"):
+        return "@" + name + text[len("@last"):]
+    return text.replace("@last", name)
+
+
+def _ydotool_env():
+    runtime = os.environ.get("XDG_RUNTIME_DIR", "/run/user/%d" % os.getuid())
+    return {**os.environ, "YDOTOOL_SOCKET": os.path.join(runtime, ".ydotool_socket")}
+
+
+def chat(b64):
+    """Send a chat command into the game: Enter (open chat) -> type -> Enter."""
+    text = _decode(b64).strip()
+    if not text:
+        return
+    if "@last" in text:
+        text = apply_last(text)
+        if text is None:
+            subprocess.run(["notify-send", "Path of Trading", "No recent whisper for @last"])
+            return
+    env = _ydotool_env()
+    subprocess.run(["ydotool", "key", "28:1", "28:0"], env=env)   # Enter = open chat
+    time.sleep(0.08)
+    subprocess.run(["ydotool", "type", "-d", "12", "--", text], env=env)
+    time.sleep(0.08)
+    subprocess.run(["ydotool", "key", "28:1", "28:0"], env=env)   # Enter = send
+
+
 def main():
     if len(sys.argv) < 2:
         return
@@ -112,6 +212,8 @@ def main():
         save_layout(arg)
     elif cmd == "set-follow-game":
         set_follow_game(arg)
+    elif cmd == "chat":
+        chat(arg)
     elif cmd == "notes-path":
         print(NOTES_PATH)
 
