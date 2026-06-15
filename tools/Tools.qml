@@ -18,11 +18,24 @@ PanelWindow {
     color: "transparent"
     anchors { top: true; bottom: true; left: true; right: true }
     exclusiveZone: 0
-    focusable: true
 
-    // Non-modal: only the toolbar + open widgets capture input; everything else
-    // falls through to the game. Keyboard is grabbed only when you click in.
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+    // Non-modal: only the toolbar + open widgets capture mouse input; everything
+    // else falls through to the game.
+    // Keyboard: OnDemand on Hyprland retains the keyboard even after you click
+    // back to the game (per Quickshell docs), so default to None (game keeps the
+    // keyboard) and only grab OnDemand during an explicit type session, dropping
+    // back to None to hand the keyboard back.
+    property bool typing: false
+    WlrLayershell.keyboardFocus: win.typing ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    // Ending a type session: setting None does NOT evict an existing keyboard
+    // grab on Hyprland, so also dispatch focus straight back to the game window.
+    Process { id: refocusGame }
+    function endTyping() {
+        win.typing = false;
+        refocusGame.command = ["hyprctl", "dispatch", "focuswindow", "class:steam_app_2694490"];
+        refocusGame.running = false;
+        refocusGame.running = true;
+    }
     // Hide/show the whole layer surface as one unit (remaps cleanly) rather than
     // gating each item + emptying the mask (which left the surface mapped-but-
     // blank and failed to repaint on return).
@@ -264,10 +277,7 @@ PanelWindow {
                     MouseArea {
                         anchors.fill: parent
                         enabled: modelData.ready
-                        onClicked: {
-                            win.toggleModule(modelData.id);
-                            if (modelData.id === "notepad" && notepadW.open) notepadEditor.focusEditor();
-                        }
+                        onClicked: win.toggleModule(modelData.id)
                     }
                 }
             }
@@ -332,12 +342,16 @@ PanelWindow {
         open: false
         onLayoutChanged: win.saveLayout()
         onRequestClose: { open = false; win.saveLayout(); }
+        onOpenChanged: if (!open) win.endTyping()   // closing releases keyboard
 
         NotepadEditor {
             id: notepadEditor
             anchors.fill: parent
             helper: win.helper
             cfgDir: win.cfgDir
+            typing: win.typing
+            onTypeRequested: win.typing = true
+            onReleaseRequested: win.endTyping()
         }
     }
 

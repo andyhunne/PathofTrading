@@ -14,6 +14,12 @@ Item {
     property string helper: ""
     property string cfgDir: ""
 
+    // Type-session state (drives the parent's keyboard grab).
+    property bool typing: false
+    signal typeRequested()
+    signal releaseRequested()
+    onTypingChanged: if (typing) notesArea.forceActiveFocus()
+
     // Catppuccin Mocha
     readonly property color cBase: "#1e1e2e"
     readonly property color cMantle: "#181825"
@@ -132,6 +138,12 @@ Item {
 
     // ---- key routing per mode ----
     function handleKey(e) {
+        if (e.key === Qt.Key_Escape) {
+            // vim mid-edit handles its own Esc; otherwise Esc ends the type session
+            var vimBusy = (ed.editorMode === "vim")
+                          && (notesArea.vimMode === "insert" || ed.vimPending !== "");
+            if (!vimBusy) { ed.releaseRequested(); e.accepted = true; return; }
+        }
         if (ed.editorMode === "emacs") handleEmacs(e);
         else if (ed.editorMode === "vim") handleVim(e);
     }
@@ -192,6 +204,27 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             spacing: 8
+
+            // type-session toggle / status
+            Rectangle {
+                Layout.preferredHeight: 22
+                Layout.preferredWidth: typeLbl.implicitWidth + 16
+                radius: 6
+                color: ed.typing ? "#a6e3a1" : ed.cSurface2
+                Text {
+                    id: typeLbl
+                    anchors.centerIn: parent
+                    text: ed.typing ? "⌨ Typing — Esc to release" : "⌨ Click to type"
+                    color: ed.typing ? ed.cBase : ed.cText
+                    font.family: ed.mono
+                    font.pixelSize: 10
+                    font.bold: true
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: { if (ed.typing) ed.releaseRequested(); else ed.typeRequested(); }
+                }
+            }
 
             Rectangle {
                 visible: ed.editorMode === "vim"
@@ -282,6 +315,14 @@ Item {
                     onTextChanged: { saveDebounce.restart(); savedHint.opacity = 0; }
                     Keys.onPressed: (e) => ed.handleKey(e)
                 }
+            }
+
+            // When not in a type session, a click anywhere in the editor starts
+            // one (grabs the keyboard); once typing, it yields to the TextArea.
+            MouseArea {
+                anchors.fill: parent
+                enabled: !ed.typing
+                onClicked: ed.typeRequested()
             }
         }
     }
